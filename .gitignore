@@ -1,0 +1,10 @@
+*.exe
+*.obj
+*.log
+*.ilk
+*.pdb
+build/
+.vs/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
