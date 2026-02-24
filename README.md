@@ -1,4 +1,4 @@
-# DesktopNameDisplay
+# Windows 11 Virtual Desktop Name Indicator
 
 A lightweight Windows 11 utility that displays the current virtual desktop name in two ways:
 
