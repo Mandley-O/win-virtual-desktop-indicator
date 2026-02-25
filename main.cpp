@@ -280,6 +280,8 @@ static bool g_bUsingPolling = false;
 
 static wchar_t g_currentDesktopName[256] = {};
 static int g_currentDesktopNumber = 0;
+static DWORD g_lastReinitAttempt = 0;
+static const DWORD REINIT_COOLDOWN_MS = 5000; // Don't retry COM re-init more than once per 5s
 
 // ============================================================================
 // Notification Sink Implementation
@@ -450,6 +452,40 @@ static void CleanupCOM() {
         g_pDesktopManager->Release();
         g_pDesktopManager = nullptr;
     }
+}
+
+static bool ReinitializeCOM() {
+    DWORD now = GetTickCount();
+    if (now - g_lastReinitAttempt < REINIT_COOLDOWN_MS) return false;
+    g_lastReinitAttempt = now;
+
+    Log("ReinitializeCOM: COM interfaces stale, re-initializing...");
+
+    // Release stale pointers directly — don't call Unregister on a dead proxy,
+    // the notification sink registration dies with the COM server anyway.
+    if (g_pSink) {
+        g_pSink->Release();
+        g_pSink = nullptr;
+    }
+    g_dwNotificationCookie = 0;
+
+    if (g_pNotificationService) {
+        g_pNotificationService->Release();
+        g_pNotificationService = nullptr;
+    }
+    if (g_pDesktopManager) {
+        g_pDesktopManager->Release();
+        g_pDesktopManager = nullptr;
+    }
+
+    if (!InitializeCOMInterfaces()) {
+        Log("ReinitializeCOM: failed to re-init COM interfaces");
+        return false;
+    }
+
+    RegisterNotificationSink();
+    Log("ReinitializeCOM: success");
+    return true;
 }
 
 // ============================================================================
@@ -794,7 +830,20 @@ static void RefreshDesktopInfo() {
             UpdateOverlay();
         }
     } else {
-        Log("RefreshDesktopInfo: GetCurrentDesktopInfo returned false");
+        // COM interfaces may have gone stale (e.g. Explorer restart).
+        // Attempt to re-initialize and retry once.
+        if (ReinitializeCOM()) {
+            if (GetCurrentDesktopInfo(name, 256, &number)) {
+                if (wcscmp(name, g_currentDesktopName) != 0 || number != g_currentDesktopNumber) {
+                    Log("Desktop changed (after reinit): %d '%ls' -> %d '%ls'",
+                        g_currentDesktopNumber, g_currentDesktopName, number, name);
+                    wcscpy_s(g_currentDesktopName, name);
+                    g_currentDesktopNumber = number;
+                    UpdateTrayIcon();
+                    UpdateOverlay();
+                }
+            }
+        }
     }
 }
 

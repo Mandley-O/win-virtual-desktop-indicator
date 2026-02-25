@@ -3,6 +3,9 @@
 *.log
 *.ilk
 *.pdb
+*.mp4
+*.png
+*.webp
 build/
 .vs/
 CMakeFiles/
